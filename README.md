@@ -1,57 +1,45 @@
-[English](README.md) | [Русский](README.ru.md)
+**English** | [Русский](README.ru.md)
 
-# device-chat-gate — per-chat access to the user's computer for Hermes Agent
+# device-chat-gate — per-chat computer access for Hermes Agent
 
-Hermes Agent plugin that limits `device="user"` — the Hermes Desktop escape hatch
-to the user's computer (host shell, files, `computer_use`) — to an allowlist of
-chats. Default **OFF**: no chat gets the computer until its own toggle is enabled.
+![License](https://img.shields.io/github/license/zeus/hermes-device-chat-gate?style=flat-square)
+![Hermes Agent plugin](https://img.shields.io/badge/Hermes%20Agent%20plugin-1.1.1-6E56CF?style=flat-square)
+![Default OFF](https://img.shields.io/badge/device%3Duser-default%20OFF-D93F0B?style=flat-square)
+![Zero dependencies](https://img.shields.io/badge/dependencies-none-brightgreen?style=flat-square)
+![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
+
+Hermes Agent plugin that turns the all-or-nothing `device="user"` switch into a
+**per-chat allowlist**. Default **OFF**: no chat gets the computer until you
+explicitly enable it in that chat. The master Desktop switch stays the hard
+boundary; the plugin narrows which chats may actually use it.
 
 Tested with Hermes Agent **1.1.1** (upstream `4f198968`). No third-party Python
 or JS dependencies beyond Hermes itself.
 
-## Why
+## Why this plugin
 
-Hermes Desktop's **Execution on this computer** switch is per agent (Hermes
-profile): once it is on, **every** chat of that agent can reach the computer.
-`device-chat-gate` adds a per-chat allowlist on top:
+- **One chat is not every chat.** Once the Desktop "Remote execution" switch is
+  on, every chat of that agent can run commands, change files and use
+  `computer_use` on your computer. `device-chat-gate` makes that access
+  opt-in per chat instead of agent-wide.
+- **Default OFF everywhere.** The allowlist file starts empty — no chat can
+  touch the computer until its own toggle is switched on.
+- **One click per chat.** The **Computer** button above the composer (blue =
+  enabled for this chat, grey = off), the ⌘K command, or `/devallow on|off|list`
+  in the chat. Other chats stay without the computer.
+- **Survives chat compression.** Automatic context compression rotates
+  `session_id`; the plugin resolves the compression lineage, so access is not
+  silently lost. `/branch` is a new chat — enable it separately.
+- **Zero dependencies, auditable footprint.** Plain Python + one plain-ESM
+  desktop file. The backend is one file (`__init__.py`), the allowlist store is
+  one file (`allow.py`), no build step.
+- **Works everywhere Hermes does.** Webapp publishes the desktop half by itself;
+  native Hermes Desktop loads it from `~/.hermes/desktop-plugins/`. The master
+  switch stays the host-side hard boundary — the plugin only narrows it.
 
-- by default access is **off for every chat** (the allowlist file is empty);
-- in a chosen chat, access is enabled with one button (or command) and applies
-  only to that chat; all other chats stay without the computer.
-
-## How it works
-
-- `allow.py` — allowlist storage: `<HERMES_HOME>/user-device-chats.json`
-  (`{"version": 1, "sessions": {"local-…": {"added_at": …}}}`). Missing or empty
-  file = access is off everywhere. The path is resolved from the plugin location
-  (`<home>/plugins/device-chat-gate/allow.py`), not from ambient environment.
-  Writes are atomic and protected by a file lock (`user-device-chats.json.lock`),
-  so concurrent toggles from the API, gateway and CLI do not lose each other.
-- `__init__.py` — the agent half:
-  - wraps `gateway.user_device_bridge._allows_user_device`: a session that is
-    not in the allowlist never gets the device route — no "User's computer"
-    prompt block and no `device` parameter in tool schemas;
-  - the `pre_tool_call` hook blocks `device="user"` outside the allowlist as a
-    race-safe fallback;
-  - compression lineage is honoured (`ctx.sessions.lineage` /
-    `authority.logical_owner`), so an automatic chat compression (which rotates
-    `session_id`) keeps access;
-  - slash command `/devallow on|off|list` manages the allowlist from any chat;
-  - when the plugin is disabled (`plugins.enabled` in `config.yaml`), the route
-    wrapper becomes transparent even without a process restart.
-- `dashboard/plugin_api.py` — REST for the UI under
-  `/api/plugins/device-chat-gate/`: `GET /allow?session_id=…`,
-  `POST /allow {session_id, allowed}`, `GET /sessions` (behind the normal
-  dashboard/webapp auth).
-- `desktop/plugin.js` — the interface (plain ESM, no build step): a **Computer**
-  button above the message input (`composer.top`, knows its own chat via
-  `useComposerSession`) and the ⌘K command "Computer for this chat: on/off".
-
-## Installation
+## Quick start
 
 ### 1. Agent half (backend)
-
-From Hermes:
 
 ```bash
 hermes plugins install zeus/hermes-device-chat-gate --enable
@@ -90,10 +78,10 @@ hermes plugins enable device-chat-gate
 
 ### 3. Turn on the agent-level Desktop switch
 
-In Hermes Desktop open the switch **Execution on this computer** for the agent:
+In Hermes Desktop open the switch for the agent:
 
 - new UI: chat with the agent → **Agent settings → Access → Safety & Approvals →
-  This computer → Execution on this computer**;
+  This computer → Remote execution**;
 - classic UI: **Settings → Gateways → This computer**.
 
 It is the master switch and the only source of the device declaration; this
@@ -110,6 +98,34 @@ the plugin keeps all chats off until you enable them one by one.
 - Slash command in a chat: `/devallow on`, `/devallow off`, `/devallow list`
   (`list` shows the number of allowed chats and the state of the current one).
 - CLI: `python3 <plugin>/allow.py list | allow <session_id> | deny <session_id>`.
+
+## How it works
+
+- `allow.py` — allowlist storage: `<HERMES_HOME>/user-device-chats.json`
+  (`{"version": 1, "sessions": {"local-…": {"added_at": …}}}`). Missing or empty
+  file = access is off everywhere. The path is resolved from the plugin location
+  (`<home>/plugins/device-chat-gate/allow.py`), not from ambient environment.
+  Writes are atomic and protected by a file lock (`user-device-chats.json.lock`),
+  so concurrent toggles from the API, gateway and CLI do not lose each other.
+- `__init__.py` — the agent half:
+  - wraps `gateway.user_device_bridge._allows_user_device`: a session that is
+    not in the allowlist never gets the device route — no "User's computer"
+    prompt block and no `device` parameter in tool schemas;
+  - the `pre_tool_call` hook blocks `device="user"` outside the allowlist as a
+    race-safe fallback;
+  - compression lineage is honoured (`ctx.sessions.lineage` /
+    `authority.logical_owner`), so an automatic chat compression (which rotates
+    `session_id`) keeps access;
+  - slash command `/devallow on|off|list` manages the allowlist from any chat;
+  - when the plugin is disabled (`plugins.enabled` in `config.yaml`), the route
+    wrapper becomes transparent even without a process restart.
+- `dashboard/plugin_api.py` — REST for the UI under
+  `/api/plugins/device-chat-gate/`: `GET /allow?session_id=…`,
+  `POST /allow {session_id, allowed}`, `GET /sessions` (behind the normal
+  dashboard/webapp auth).
+- `desktop/plugin.js` — the interface (plain ESM, no build step): a **Computer**
+  button above the message input (`composer.top`, knows its own chat via
+  `useComposerSession`) and the ⌘K command "Computer for this chat: on/off".
 
 ## Disable / roll back
 
@@ -155,3 +171,16 @@ the plugin keeps all chats off until you enable them one by one.
 | `dashboard/plugin_api.py` | REST API `/api/plugins/device-chat-gate/*` |
 | `desktop/plugin.js` | Composer button + ⌘K command (Hermes Desktop / Webapp) |
 | `README.md` / `README.ru.md` | This file / Russian version |
+| `MARKETING.md` | Positioning, taglines and announcement copy |
+| `LICENSE` | MIT |
+
+## Compatibility and links
+
+- **Hermes Agent:** tested on 1.1.1 (upstream `4f198968`); uses the internal
+  `_allows_user_device` hook described in Limitations.
+- **Companion stack:** [hermes-stack](https://github.com/zeus/hermes-stack) —
+  isolated Hermes Agent stack (local sandbox + server deployment with Caddy and
+  a webapp login). The plugin works with any Hermes install; the stack just
+  gives you a ready isolated instance.
+- Hermes Agent: <https://github.com/NousResearch/hermes-agent> ·
+  docs: <https://hermes-agent.nousresearch.com/docs/>

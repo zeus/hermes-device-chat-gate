@@ -1,54 +1,45 @@
-[English](README.md) | [Русский](README.ru.md)
+[English](README.md) | **Русский**
 
-# device-chat-gate — доступ к компьютеру пользователя по отдельным чатам (Hermes Agent)
+# device-chat-gate — доступ к компьютеру по чатам (плагин Hermes Agent)
 
-Плагин Hermes Agent, который ограничивает `device="user"` — доступ к компьютеру
-пользователя через Hermes Desktop (консоль хоста, файлы, `computer_use`) —
-списком разрешённых чатов. По умолчанию **ВЫКЛ**: ни один чат не получает
-компьютер, пока для него не включён переключатель.
+![License](https://img.shields.io/github/license/zeus/hermes-device-chat-gate?style=flat-square)
+![Hermes Agent plugin](https://img.shields.io/badge/Hermes%20Agent%20plugin-1.1.1-6E56CF?style=flat-square)
+![Default OFF](https://img.shields.io/badge/device%3Duser-default%20OFF-D93F0B?style=flat-square)
+![Zero dependencies](https://img.shields.io/badge/dependencies-none-brightgreen?style=flat-square)
+![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
+
+Плагин Hermes Agent, который превращает общий тумблер `device="user"` в
+**allowlist по чатам**. По умолчанию **ВЫКЛ**: ни один чат не получает
+компьютер, пока доступ не включён в этом чате явно. Общий тумблер Desktop
+остаётся жёсткой границей; плагин лишь сужает, каким чатам доступ реально
+разрешён.
 
 Проверено на Hermes Agent **1.1.1** (upstream `4f198968`). Сторонних
 Python/JS-зависимостей сверх самого Hermes нет.
 
-## Зачем
+## Зачем этот плагин
 
-В Hermes Desktop тумблер **«Выполнение на этом компьютере»** действует на
-агента (профиль Hermes): включил — и компьютер видят **все** чаты этого агента.
-`device-chat-gate` добавляет поверх этого allowlist по чатам:
+- **Один чат — не все чаты.** Если тумблер «Выполнение на этом компьютере» в
+  Desktop включён, компьютер видят **все** чаты этого агента: могут запускать
+  команды, менять файлы и использовать `computer_use`. `device-chat-gate`
+  делает доступ точечным: включается только там, где вы разрешили.
+- **По умолчанию ВЫКЛ везде.** Файл allowlist пуст — ни один чат не трогает
+  компьютер, пока для него не включён переключатель.
+- **Одна кнопка на чат.** Кнопка **«Компьютер»** над полем ввода (синяя —
+  доступ в этом чате включён, серая — выключен), команда `⌘K` или слэш-команда
+  `/devallow on|off|list`. Остальные чаты остаются без компьютера.
+- **Доступ переживает сжатие чата.** Автосжатие контекста ротирует `session_id`;
+  плагин учитывает компрессионную линию и не теряет доступ. `/branch` создаёт
+  новый чат — для ветки доступ включается отдельно.
+- **Ноль зависимостей и сборки.** Обычный Python + один plain-ESM файл для
+  интерфейса. Backend — один файл (`__init__.py`), хранилище allowlist — один
+  файл (`allow.py`), ничего собирать не нужно.
+- **Работает и в Webapp, и в нативном Desktop.** Webapp публикует desktop-
+  половину сам; нативный Hermes Desktop берёт её из
+  `~/.hermes/desktop-plugins/`. Общий тумблер Desktop остаётся жёсткой
+  границей на стороне пользователя — плагин только сужает его действие.
 
-- по умолчанию доступ **выключен во всех чатах** (файл allowlist пуст);
-- в нужном чате доступ включается одной кнопкой (или командой) и действует
-  только на этот чат; остальные чаты по-прежнему без компьютера.
-
-## Как устроено
-
-- `allow.py` — хранилище allowlist: `<HERMES_HOME>/user-device-chats.json`
-  (`{"version": 1, "sessions": {"local-…": {"added_at": …}}}`); пустой или
-  отсутствующий файл — доступ выключен везде. Путь считается от места плагина
-  (`<home>/plugins/device-chat-gate/allow.py`), а не от ambient-окружения. Запись
-  атомарная и под файловой блокировкой (`user-device-chats.json.lock`) —
-  параллельные переключения из API, gateway и CLI не теряют правки друг друга.
-- `__init__.py` — агентская половина:
-  - оборачивает `gateway.user_device_bridge._allows_user_device`: сессия, которой
-    нет в allowlist, не получает маршрут устройства — в её промпте нет блока
-    «User's computer», а в схемах инструментов — параметра `device`;
-  - хук `pre_tool_call` дополнительно блокирует `device="user"` вне allowlist
-    (страховка от гонки при переключении);
-  - учитывается компрессионная линия чата (`ctx.sessions.lineage` /
-    `authority.logical_owner`): автосжатие ротирует `session_id`, доступ не
-    теряется;
-  - slash-команда `/devallow on|off|list` — управление из любого чата;
-  - при выключенном плагине (`plugins.enabled` в `config.yaml`) обёртка
-    становится прозрачной даже без перезапуска процесса.
-- `dashboard/plugin_api.py` — REST для интерфейса под
-  `/api/plugins/device-chat-gate/`: `GET /allow?session_id=…`,
-  `POST /allow {session_id, allowed}`, `GET /sessions` (за общей авторизацией
-  dashboard/webapp).
-- `desktop/plugin.js` — интерфейс (plain ESM, без сборки): кнопка
-  **«Компьютер»** над полем ввода (`composer.top`, знает свой чат через
-  `useComposerSession`) и команда ⌘K «Компьютер для этого чата: включить/выключить».
-
-## Установка
+## Быстрый старт
 
 ### 1. Агентская половина (backend)
 
@@ -89,7 +80,7 @@ hermes plugins enable device-chat-gate
 
 ### 3. Включить общий тумблер Desktop у агента
 
-В Hermes Desktop открой **«Выполнение на этом компьютере»** для агента:
+В Hermes Desktop открой тумблер «Выполнение на этом компьютере» для агента:
 
 - новый интерфейс: чат агента → **Настройки агента → Доступ → Безопасность и
   разрешения → Ваш компьютер → Выполнение на этом компьютере**;
@@ -107,6 +98,34 @@ hermes plugins enable device-chat-gate
 - Слэш-команда в чате: `/devallow on`, `/devallow off`, `/devallow list`
   (`list` показывает число разрешённых чатов и статус текущего).
 - Из терминала: `python3 <плагин>/allow.py list | allow <session_id> | deny <session_id>`.
+
+## Как устроено
+
+- `allow.py` — хранилище allowlist: `<HERMES_HOME>/user-device-chats.json`
+  (`{"version": 1, "sessions": {"local-…": {"added_at": …}}}`); пустой или
+  отсутствующий файл — доступ выключен везде. Путь считается от места плагина
+  (`<home>/plugins/device-chat-gate/allow.py`), а не от ambient-окружения. Запись
+  атомарная и под файловой блокировкой (`user-device-chats.json.lock`) —
+  параллельные переключения из API, gateway и CLI не теряют правки друг друга.
+- `__init__.py` — агентская половина:
+  - оборачивает `gateway.user_device_bridge._allows_user_device`: сессия, которой
+    нет в allowlist, не получает маршрут устройства — в её промпте нет блока
+    «User's computer», а в схемах инструментов — параметра `device`;
+  - хук `pre_tool_call` дополнительно блокирует `device="user"` вне allowlist
+    (страховка от гонки при переключении);
+  - учитывается компрессионная линия чата (`ctx.sessions.lineage` /
+    `authority.logical_owner`): автосжатие ротирует `session_id`, доступ не
+    теряется;
+  - slash-команда `/devallow on|off|list` — управление из любого чата;
+  - при выключенном плагине (`plugins.enabled` в `config.yaml`) обёртка
+    становится прозрачной даже без перезапуска процесса.
+- `dashboard/plugin_api.py` — REST для интерфейса под
+  `/api/plugins/device-chat-gate/`: `GET /allow?session_id=…`,
+  `POST /allow {session_id, allowed}`, `GET /sessions` (за общей авторизацией
+  dashboard/webapp).
+- `desktop/plugin.js` — интерфейс (plain ESM, без сборки): кнопка
+  **«Компьютер»** над полем ввода (`composer.top`, знает свой чат через
+  `useComposerSession`) и команда ⌘K «Компьютер для этого чата: включить/выключить».
 
 ## Выключить / откатить
 
@@ -153,3 +172,16 @@ hermes plugins enable device-chat-gate
 | `dashboard/plugin_api.py` | REST API `/api/plugins/device-chat-gate/*` |
 | `desktop/plugin.js` | Кнопка в композере + команда ⌘K (Hermes Desktop / Webapp) |
 | `README.md` / `README.ru.md` | Английская / эта русская версия |
+| `MARKETING.md` | Позиционирование, слоганы и тексты для анонсов |
+| `LICENSE` | MIT |
+
+## Совместимость и ссылки
+
+- **Hermes Agent:** проверено на 1.1.1 (upstream `4f198968`); использует
+  внутренний хук `_allows_user_device` (см. «Ограничения»).
+- **Стек-компаньон:** [hermes-stack](https://github.com/zeus/hermes-stack) —
+  изолированный стек Hermes Agent (локальная песочница и серверный деплой с
+  Caddy и входом в webapp). Плагин работает с любым Hermes; стек просто даёт
+  готовый изолированный инстанс.
+- Hermes Agent: <https://github.com/NousResearch/hermes-agent> ·
+  документация: <https://hermes-agent.nousresearch.com/docs/>
