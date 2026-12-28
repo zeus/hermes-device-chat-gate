@@ -1,0 +1,14 @@
+# Python / JS build and runtime leftovers
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local state / secrets
+*.log
+.env
+.bw_session
+bw_items.json
+gh_token
+gh_key
+gh_key.pub

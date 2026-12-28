@@ -1,0 +1,8 @@
+name: device-chat-gate
+label: Компьютер по чатам
+version: 1.0.0
+description: >-
+  Разрешает device="user" (консоль, файлы и computer use на машине с Hermes
+  Desktop) только в выбранных чатах; по умолчанию доступ выключен везде.
+provides_hooks:
+  - pre_tool_call

@@ -1,0 +1,9 @@
+{
+  "name": "device-chat-gate",
+  "label": "Компьютер по чатам",
+  "description": "Доступ к компьютеру пользователя (device=\"user\") только в выбранных чатах",
+  "icon": "Lock",
+  "version": "1.0.0",
+  "tab": {"hidden": true},
+  "api": "plugin_api.py"
+}
